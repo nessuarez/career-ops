@@ -28,6 +28,7 @@ import { redactIfEnabled, restoreIfEnabled } from './utils/privacy-filter.mjs';
 import { assertLlmRequestAllowed } from './lib/llm-outbound.mjs';
 import { installPiiInterceptor } from './lib/pii-interceptor.mjs';
 import { endpointHeaders, buildTokenLimit } from './lib/endpoint-headers.mjs';
+import { redactKey as redactKeyWith } from './lib/redact-key.mjs';
 
 // Ambient guard over global fetch (idempotent); the explicit gate below is the
 // primary layer.
@@ -135,6 +136,9 @@ const reportText = readFileSync(reportPath, 'utf-8').trim();
 
 // The report filename identifies the application being tailored.
 const reportFilename = basename(reportPath);
+
+// Redact the API key from endpoint-derived text before printing it.
+const redactKey = (text) => redactKeyWith(text, apiKey);
 
 // ---------------------------------------------------------------------------
 // Endpoint + security guard.
@@ -361,8 +365,7 @@ try {
     // The body is the gateway's own text, and the one place this request's key
     // can come back out. gemini-eval.mjs redacts its key from error text the
     // same way; redact before truncating so a long key cannot survive in pieces.
-    const shown = apiKey ? body.split(apiKey).join('[REDACTED]') : body;
-    console.error(`    ${shown.slice(0, 300)}`);
+    console.error(`    ${redactKey(body).slice(0, 300)}`);
     if (res.status === 402) {
       console.error(`    → Not enough credit at ${endpointHost} for the prompt plus the ${maxTokens}-token output cap.`);
       console.error(`      Top up, or lower CAREER_OPS_MAX_TOKENS.`);
@@ -395,7 +398,7 @@ try {
     await exitWhenDrained(1);
   }
 } catch (err) {
-  console.error(`❌  API call failed: ${err.message}`);
+  console.error(`❌  API call failed: ${redactKey(err.message)}`);
   await exitWhenDrained(1);
 }
 
